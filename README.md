@@ -89,3 +89,7 @@ pyinstaller Wx视频号下载.spec
 - 没有找到 Chrome、Edge 或 Firefox：在界面里手动选择浏览器程序。
 - 日志写「没有抓到带 X-Uskey 的访客登录请求」：元宝页面没有发出签名请求。确认浏览器能直接打开 https://yuanbao.tencent.com/ ，并且没有被代理拦下。
 - 选了 Firefox 但提示未安装 Playwright：按上面的安装命令执行后再试。发布的 exe 请改用 Chrome 或 Edge。
+
+## 协议
+
+[MIT License](LICENSE)。可以自由使用、修改和再分发，需保留版权声明。
