@@ -1,6 +1,6 @@
-# 微信视频号下载
+# Wx视频号下载
 
-把微信视频号分享链接下载成 MP4。不需要登录微信。程序用腾讯元宝的访客会话解析视频地址，再用本机浏览器生成一次性签名，不会读取你已经登录的浏览器配置。
+把Wx视频号分享链接下载成 MP4。不需要登录Wx。程序用腾讯元宝的访客会话解析视频地址，再用本机浏览器生成一次性签名，不会读取你已经登录的浏览器配置。
 
 支持的链接形如：
 
@@ -12,7 +12,7 @@ https://weixin.qq.com/sph/xxxxxxxx
 
 ## 直接使用 exe
 
-从 [Releases](https://github.com/Jia-haoTian/wx-sph-download/releases) 下载 `微信视频号下载.exe`，双击打开。不需要安装 Python。
+从 [Releases](https://github.com/Jia-haoTian/wx-sph-download/releases) 下载 `Wx-sph-download.exe`，双击打开。不需要安装 Python。
 
 使用前请确认：
 
@@ -67,10 +67,10 @@ python wx_sph_download.py URL --browser chrome --browser-path "C:\Program Files\
 
 ```text
 python -m pip install pyinstaller
-pyinstaller 微信视频号下载.spec
+pyinstaller Wx视频号下载.spec
 ```
 
-生成的文件在 `dist\微信视频号下载.exe`。
+生成的文件在 `dist\Wx视频号下载.exe`。
 
 ## 下载失败时先看网络
 

@@ -24,7 +24,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name="微信视频号下载",
+    name="Wx视频号下载",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

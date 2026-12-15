@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""微信视频号下载的 Windows 桌面界面。
+"""Wx视频号下载的 Windows 桌面界面。
 
 下载仍走 wx_sph_download.download_urls，不另写一套请求逻辑。
 设置环境变量 WX_SPH_GUI_EXIT=1 时，窗口创建后立即退出，便于检查界面能否启动。
@@ -85,7 +85,7 @@ class _HoverTip:
 class DownloaderApp:
     def __init__(self):
         self.root = tk.Tk()
-        self.root.title("微信视频号下载（免登录）")
+        self.root.title("Wx视频号下载（免登录）")
         self.root.minsize(900, 560)
         self.root.geometry("1100x720")
         self.root.resizable(True, True)

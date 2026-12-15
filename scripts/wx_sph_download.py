@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""微信视频号下载。免登录，不读取本机已登录状态。
+"""Wx视频号下载。免登录，不读取本机已登录状态。
 
 流程：
   1. 按 Chrome、Edge、Firefox 的顺序选择本机浏览器（也可用 --browser 指定）。
@@ -1500,7 +1500,7 @@ def download_urls(
 
 def main():
     _stdout_utf8()
-    parser = argparse.ArgumentParser(description="下载微信视频号分享链接中的视频")
+    parser = argparse.ArgumentParser(description="下载Wx视频号分享链接中的视频")
     parser.add_argument("urls", nargs="*", help="一条或多条 https://weixin.qq.com/sph/... 链接")
     parser.add_argument("--file", help="文本文件，每行一条视频号链接")
     parser.add_argument("--output-dir", default=DEFAULT_OUT, help="输出目录，默认 C:\\Downloads")
