@@ -1,0 +1,6 @@
+__pycache__/
+*.py[cod]
+build/
+dist/
+*.mp4
+*.spec.bak
