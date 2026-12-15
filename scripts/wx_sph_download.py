@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import csv
 import hashlib
 import http.client
 import queue
@@ -1388,6 +1389,112 @@ def save_video(parsed, out_dir, quality="h264", on_conflict="skip", log=None, st
 
 
 
+def export_video_links(rows, path):
+    """把已获取的下载地址写入文件。csv 含来源、作者和标题；其他扩展名每行一条地址。"""
+    ext = os.path.splitext(path)[1].lower()
+    if ext == ".csv":
+        with open(path, "w", encoding="utf-8-sig", newline="") as fh:
+            writer = csv.writer(fh)
+            writer.writerow(["来源链接", "作者", "标题", "下载地址"])
+            for row in rows:
+                writer.writerow([row["source"], row["author"], row["title"], row["video_url"]])
+        return
+    with open(path, "w", encoding="utf-8") as fh:
+        for row in rows:
+            fh.write(row["video_url"] + "\n")
+
+
+def _clean_urls(urls):
+    cleaned = []
+    for raw in urls or []:
+        text = (raw or "").strip()
+        if text and not text.startswith("#"):
+            cleaned.append(text)
+    return cleaned
+
+
+def resolve_video_links(
+    urls,
+    *,
+    quality="h264",
+    chrome="",
+    browser="auto",
+    browser_path="",
+    log=None,
+    stop=None,
+):
+    """只解析下载地址，不写视频文件。返回 (成功记录, 失败条数)。"""
+    quality = normalize_quality(quality)
+    quality_label = "H.265" if quality == "h265" else "H.264"
+    cleaned = _clean_urls(urls)
+    rows = []
+    _emit(log, f"开始获取 {len(cleaned)} 条下载地址。")
+    _emit(log, f"画质：{quality_label}")
+    if _stopped(stop):
+        _emit(log, "已停止。")
+        return rows, 0
+    if not cleaned:
+        _emit(log, "没有可处理的链接。")
+        return rows, 0
+    try:
+        guest = make_guest_session(
+            browser=browser,
+            browser_path=browser_path or chrome,
+            log=log,
+            stop=stop,
+        )
+    except DownloadStopped:
+        _emit(log, "已停止。")
+        return rows, 0
+    if guest is None:
+        return rows, len(cleaned)
+    failed = 0
+    try:
+        for url in cleaned:
+            if _stopped(stop):
+                _emit(log, "已停止。")
+                return rows, failed
+            if not looks_like_channel(url):
+                _emit(log, f"跳过无法识别的链接：{url}")
+                failed += 1
+                continue
+            _emit(log, f"解析：{url}")
+            parsed = parse_channel(guest, url, log=log)
+            if parsed is None:
+                failed += 1
+                continue
+            if _stopped(stop):
+                _emit(log, "已停止。")
+                return rows, failed
+            try:
+                author, title, video = feed_meta_and_video(parsed, quality=quality, log=log)
+            except DownloadStopped:
+                _emit(log, "已停止。")
+                return rows, failed
+            except RuntimeError as exc:
+                _emit(log, f"获取地址失败：{exc}")
+                failed += 1
+                continue
+            except requests.RequestException:
+                _emit(log, "获取地址失败：网络错误。")
+                failed += 1
+                continue
+            rows.append(
+                {
+                    "source": url,
+                    "author": author,
+                    "title": title,
+                    "video_url": video,
+                }
+            )
+            _emit(log, f"已获取：{author} / {title}")
+    except DownloadStopped:
+        _emit(log, "已停止。")
+        return rows, failed
+    _emit(log, f"地址获取结束，成功 {len(rows)} 条，失败 {failed} 条。")
+    return rows, failed
+
+
 def collect_urls(args):
     urls = []
     for raw in args.urls:
@@ -1427,11 +1534,7 @@ def download_urls(
     os.makedirs(out_dir, exist_ok=True)
     conflict_label = {"skip": "跳过", "overwrite": "覆盖", "rename": "自动加序号"}[on_conflict]
     quality_label = "H.265" if quality == "h265" else "H.264"
-    cleaned = []
-    for raw in urls or []:
-        text = (raw or "").strip()
-        if text and not text.startswith("#"):
-            cleaned.append(text)
+    cleaned = _clean_urls(urls)
     _emit(log, f"开始处理 {len(cleaned)} 条链接。")
     _emit(log, f"存储位置：{out_dir}")
     _emit(log, f"画质：{quality_label}；同名文件：{conflict_label}")
@@ -1511,10 +1614,24 @@ def main():
         help="浏览器：auto、chrome、edge 或 firefox，默认 auto",
     )
     parser.add_argument("--browser-path", default="", help="浏览器可执行文件，可选")
+    parser.add_argument("--links-only", action="store_true", help="只获取下载地址，不保存视频")
+    parser.add_argument("--export", default="", help="把下载地址导出到 .csv 或 .txt")
     args = parser.parse_args()
     urls = collect_urls(args)
     if not urls:
         parser.error("请传入视频号链接，或使用 --file")
+    if args.links_only or args.export:
+        rows, failed = resolve_video_links(
+            urls,
+            browser=args.browser,
+            browser_path=args.browser_path,
+        )
+        if args.export and rows:
+            export_video_links(rows, args.export)
+            print(f"已导出：{args.export}")
+        elif args.export:
+            print("没有可导出的下载地址。")
+        return 1 if failed else 0
     failed = download_urls(
         urls,
         args.output_dir,

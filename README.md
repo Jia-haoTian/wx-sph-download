@@ -24,7 +24,8 @@ https://weixin.qq.com/sph/xxxxxxxx
 1. 把视频号链接粘贴到输入框，一行一条。
 2. 确认存储位置。默认为 `C:\Downloads`。
 3. 需要时选择同名文件的处理方式（跳过、覆盖、自动加序号）和画质（H.264 或 H.265）。
-4. 点「开始下载」。日志里会显示解析结果和保存路径。
+4. 点「开始下载」会把视频保存到所选文件夹。点「获取地址」只批量解析下载链接，不写视频文件。
+5. 获取完成后点「导出地址」。CSV 含来源链接、作者、标题和下载地址；TXT 每行一条下载地址。
 
 浏览器只用来打开元宝网页并生成访客签名，不需要在里面登录。
 
@@ -56,6 +57,14 @@ python wx_sph_download.py URL --browser chrome --browser-path "C:\Program Files\
 ```
 
 `--browser` 可以是 `auto`、`chrome`、`edge`、`firefox`。命令行默认 H.264，同名文件已存在则跳过。
+
+只获取地址、不下载视频：
+
+```text
+python wx_sph_download.py --links-only --export C:\Downloads\视频下载链接.csv url1 url2
+```
+
+`--export` 以 `.csv` 结尾时写出表格，其他扩展名每行一条下载地址。
 
 界面里还可以：
 

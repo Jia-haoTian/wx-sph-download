@@ -91,6 +91,7 @@ class DownloaderApp:
         self.root.resizable(True, True)
         self.stop_event = threading.Event()
         self.running = False
+        self.link_rows = []
         self._build()
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
         self._sync_browser_path()
@@ -169,8 +170,12 @@ class DownloaderApp:
         buttons = ttk.Frame(top)
         buttons.grid(row=7, column=0, columnspan=3, sticky="w", pady=(10, 0))
         self.start_btn = ttk.Button(buttons, text="开始下载", command=self.start)
+        self.fetch_btn = ttk.Button(buttons, text="获取地址", command=self.fetch_links)
+        self.export_btn = ttk.Button(buttons, text="导出地址", command=self.export_links, state="disabled")
         self.stop_btn = ttk.Button(buttons, text="停止", command=self.stop, state="disabled")
         self.start_btn.pack(side=tk.LEFT, padx=(0, 8))
+        self.fetch_btn.pack(side=tk.LEFT, padx=(0, 8))
+        self.export_btn.pack(side=tk.LEFT, padx=(0, 8))
         self.stop_btn.pack(side=tk.LEFT, padx=(0, 8))
         ttk.Button(buttons, text="打开存储目录", command=self.open_out).pack(side=tk.LEFT, padx=(0, 8))
         ttk.Button(buttons, text="清空日志", command=self.clear_log).pack(side=tk.LEFT)
@@ -267,36 +272,95 @@ class DownloaderApp:
     def clear_log(self):
         self.log_text.delete("1.0", "end")
 
-    def start(self):
-        if self.running:
-            return
+    def _input_urls(self):
         urls = []
         for line in self.urls.get("1.0", "end").splitlines():
             text = line.strip()
             if text and not text.startswith("#"):
                 urls.append(text)
+        return urls
+
+    def _begin_task(self):
+        if self.running:
+            return None
+        urls = self._input_urls()
         if not urls:
             self.log("请先输入视频号链接，一行一条。")
-            return
-        out_dir = self.out_var.get().strip()
-        if not out_dir:
-            self.log("请填写存储位置。")
-            return
-        core.save_output_dir(out_dir)
+            return None
         browser_path = self.path_var.get().strip()
         if browser_path and not os.path.isfile(browser_path):
             self.log("浏览器路径不存在，请重新选择可执行文件。")
-            return
+            return None
         self.stop_event.clear()
         self.running = True
         self.start_btn.configure(state="disabled")
+        self.fetch_btn.configure(state="disabled")
+        self.export_btn.configure(state="disabled")
         self.stop_btn.configure(state="normal")
+        return urls, browser_path
+
+    def _restore_buttons(self):
+        self.running = False
+        if not self.root.winfo_exists():
+            return
+        self.start_btn.configure(state="normal")
+        self.fetch_btn.configure(state="normal")
+        self.stop_btn.configure(state="disabled")
+        self.export_btn.configure(state="normal" if self.link_rows else "disabled")
+
+    def start(self):
+        prepared = self._begin_task()
+        if prepared is None:
+            return
+        urls, browser_path = prepared
+        out_dir = self.out_var.get().strip()
+        if not out_dir:
+            self.running = False
+            self._restore_buttons()
+            self.log("请填写存储位置。")
+            return
+        core.save_output_dir(out_dir)
         worker = threading.Thread(
             target=self._worker,
             args=(urls, out_dir, self.quality.get(), self.conflict.get(), self._browser_kind(), browser_path),
             daemon=True,
         )
         worker.start()
+
+    def fetch_links(self):
+        prepared = self._begin_task()
+        if prepared is None:
+            return
+        urls, browser_path = prepared
+        worker = threading.Thread(
+            target=self._fetch_worker,
+            args=(urls, self.quality.get(), self._browser_kind(), browser_path),
+            daemon=True,
+        )
+        worker.start()
+
+    def export_links(self):
+        if not self.link_rows:
+            self.log("还没有可导出的地址。请先点「获取地址」。")
+            return
+        initial = self.out_var.get().strip() or core.DEFAULT_OUT
+        if not os.path.isdir(initial):
+            initial = core.DEFAULT_OUT
+        path = filedialog.asksaveasfilename(
+            title="导出下载地址",
+            initialdir=initial,
+            initialfile="视频下载链接.csv",
+            defaultextension=".csv",
+            filetypes=[("CSV 表格", "*.csv"), ("文本，每行一条地址", "*.txt")],
+        )
+        if not path:
+            return
+        try:
+            core.export_video_links(self.link_rows, path)
+        except OSError as exc:
+            self.log(f"导出失败：{exc.strerror or exc.__class__.__name__}")
+            return
+        self.log(f"已导出 {len(self.link_rows)} 条地址：{path}")
 
     def _worker(self, urls, out_dir, quality, conflict, browser, browser_path):
         failed = None
@@ -317,17 +381,46 @@ class DownloaderApp:
             self.log("任务异常，已中止。")
 
         def finish():
-            self.running = False
-            if not self.root.winfo_exists():
-                return
-            self.start_btn.configure(state="normal")
-            self.stop_btn.configure(state="disabled")
+            self._restore_buttons()
             if failed is None or self.stop_event.is_set():
                 return
             if failed:
                 self.log(f"任务结束，失败 {failed} 条。")
             else:
                 self.log("任务结束，全部完成。")
+
+        try:
+            self.root.after(0, finish)
+        except tk.TclError:
+            pass
+
+    def _fetch_worker(self, urls, quality, browser, browser_path):
+        rows = []
+        failed = None
+        try:
+            rows, failed = core.resolve_video_links(
+                urls,
+                quality=quality,
+                browser=browser,
+                browser_path=browser_path,
+                log=self.log,
+                stop=self.stop_event.is_set,
+            )
+        except core.DownloadStopped:
+            self.log("已停止。")
+        except Exception:
+            self.log("任务异常，已中止。")
+
+        def finish():
+            self.link_rows = rows
+            self._restore_buttons()
+            if failed is None:
+                return
+            if self.stop_event.is_set():
+                self.log(f"已停止。当前可导出 {len(rows)} 条地址。")
+                return
+            if not rows:
+                self.log("没有获取到可导出的地址。")
 
         try:
             self.root.after(0, finish)
